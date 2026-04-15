@@ -1,0 +1,479 @@
+{
+  "name": "Transcribe voice messages from Telegram using OpenAI Whisper-1",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": ["message", "callback_query"],
+        "additionalFields": {}
+      },
+      "id": "460ffa1f-96a2-46ea-b7b3-69256091cd2b",
+      "name": "Message Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "position": [360, 300],
+      "webhookId": "d08f35d7-e003-4e77-a26a-eb110855e027",
+      "typeVersion": 1.2,
+      "credentials": {
+        "telegramApi": {
+          "id": "mBplpfl5SlorACXf",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "cond-callback",
+                    "operator": {
+                      "type": "object",
+                      "operation": "exists",
+                      "singleValue": true
+                    },
+                    "leftValue": "={{ $json.callback_query }}",
+                    "rightValue": ""
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "callback"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "cond-voice",
+                    "operator": {
+                      "type": "object",
+                      "operation": "exists",
+                      "singleValue": true
+                    },
+                    "leftValue": "={{ $json.message.voice }}",
+                    "rightValue": ""
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "voice"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "cond-text",
+                    "operator": {
+                      "type": "string",
+                      "operation": "exists",
+                      "singleValue": true
+                    },
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": ""
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "text"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3ecfa664-e415-4280-938b-9203209ad940",
+      "name": "Route Chat Input",
+      "type": "n8n-nodes-base.switch",
+      "position": [580, 300],
+      "typeVersion": 3.2
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $json.message.voice.file_id }}",
+        "additionalFields": {}
+      },
+      "id": "9302ced1-1655-4177-87a1-8cf69a5e692d",
+      "name": "Get audio file",
+      "type": "n8n-nodes-base.telegram",
+      "position": [800, 200],
+      "webhookId": "73d0d328-d75b-4bb0-a1b9-81d42a2f2bfd",
+      "typeVersion": 1.2,
+      "credentials": {
+        "telegramApi": {
+          "id": "mBplpfl5SlorACXf",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "options": {}
+      },
+      "id": "0eb4cb08-cce3-45d4-98cc-128f2769a1db",
+      "name": "Transcribe audio",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "position": [1020, 200],
+      "typeVersion": 1.8,
+      "credentials": {
+        "openAiApi": {
+          "id": "IzpE25v2JYIoKxF3",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\n\nconst chatId = $('Message Trigger').item.json.message.chat.id;\nconst messageId = $('Message Trigger').item.json.message.message_id;\nconst key = `sum_${chatId}_${messageId}`;\nconst transcription = $json.text;\n\nstaticData[key] = transcription;\n\nreturn [{ json: { transcription, key, chatId } }];"
+      },
+      "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      "name": "Save transcription",
+      "type": "n8n-nodes-base.code",
+      "position": [1240, 200],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.transcription }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "replyMarkup": "inlineKeyboard",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "📋 Саммари",
+                      "callbackData": "={{ $json.key }}"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "id": "206b4539-8536-4728-a73c-9ce74807a1ec",
+      "name": "Send transcription message",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1460, 200],
+      "webhookId": "5c6997c0-948a-49bb-a542-10c8bf130fdd",
+      "typeVersion": 1.2,
+      "credentials": {
+        "telegramApi": {
+          "id": "mBplpfl5SlorACXf",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "={{ $json.message.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+      "name": "Send text message",
+      "type": "n8n-nodes-base.telegram",
+      "position": [800, 420],
+      "typeVersion": 1.2,
+      "credentials": {
+        "telegramApi": {
+          "id": "mBplpfl5SlorACXf",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\n\nconst callbackData = $json.callback_query.data;\nconst chatId = $json.callback_query.message.chat.id;\n\nif (!callbackData || !callbackData.startsWith('sum_')) {\n  return [];\n}\n\nconst transcription = staticData[callbackData];\n\nif (!transcription) {\n  return [{ json: { error: 'Транскрипция не найдена или устарела.', chatId } }];\n}\n\nreturn [{ json: { transcription, chatId } }];"
+      },
+      "id": "d4e5f6a7-b8c9-0123-defa-234567890123",
+      "name": "Load transcription",
+      "type": "n8n-nodes-base.code",
+      "position": [800, 560],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "cond-error",
+                    "operator": {
+                      "type": "string",
+                      "operation": "exists",
+                      "singleValue": true
+                    },
+                    "leftValue": "={{ $json.error }}",
+                    "rightValue": ""
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "error"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "cond-ok",
+                    "operator": {
+                      "type": "string",
+                      "operation": "exists",
+                      "singleValue": true
+                    },
+                    "leftValue": "={{ $json.transcription }}",
+                    "rightValue": ""
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "ok"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e5f6a7b8-c9d0-1234-efab-345678901234",
+      "name": "Route callback",
+      "type": "n8n-nodes-base.switch",
+      "position": [1020, 560],
+      "typeVersion": 3.2
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "Ты — помощник для краткого резюмирования текстов. Отвечай на том же языке, на котором написан текст пользователя."
+            },
+            {
+              "role": "user",
+              "content": "=Составь саммари следующего текста:\n\n{{ $json.transcription }}\n\nФормат ответа:\n\n*📌 Ключевые тезисы:*\n• тезис 1\n• тезис 2\n• тезис 3\n\n*✅ Задачи:* (если есть — перечисли, если нет — напиши «задач нет»)\n• задача 1\n• задача 2"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f6a7b8c9-d0e1-2345-fabc-456789012345",
+      "name": "Summarize",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "position": [1240, 480],
+      "typeVersion": 1.8,
+      "credentials": {
+        "openAiApi": {
+          "id": "IzpE25v2JYIoKxF3",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Load transcription').item.json.chatId }}",
+        "text": "={{ $json.message.content }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "a7b8c9d0-e1f2-3456-abcd-567890123456",
+      "name": "Send summary",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1460, 480],
+      "typeVersion": 1.2,
+      "credentials": {
+        "telegramApi": {
+          "id": "mBplpfl5SlorACXf",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.error }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "b8c9d0e1-f2a3-4567-bcde-678901234567",
+      "name": "Send error message",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1240, 640],
+      "typeVersion": 1.2,
+      "credentials": {
+        "telegramApi": {
+          "id": "mBplpfl5SlorACXf",
+          "name": "Telegram account 2"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Message Trigger": {
+      "main": [
+        [
+          {
+            "node": "Route Chat Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Chat Input": {
+      "main": [
+        [
+          {
+            "node": "Load transcription",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get audio file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get audio file": {
+      "main": [
+        [
+          {
+            "node": "Transcribe audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe audio": {
+      "main": [
+        [
+          {
+            "node": "Save transcription",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save transcription": {
+      "main": [
+        [
+          {
+            "node": "Send transcription message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load transcription": {
+      "main": [
+        [
+          {
+            "node": "Route callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route callback": {
+      "main": [
+        [
+          {
+            "node": "Send error message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize": {
+      "main": [
+        [
+          {
+            "node": "Send summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "35d85671-fc97-6501-159h-4e88dd757883",
+  "meta": {
+    "templateId": "4528",
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ef3b53f1e7f088072e304f867ab348c7157b60cf03253187ada3c2a6bdc4e408"
+  },
+  "id": "itvtcUf1ntaV9T5I",
+  "tags": []
+}
